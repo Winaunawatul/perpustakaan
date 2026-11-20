@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\BukuController;
+use App\Http\Controllers\MemberController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -23,29 +24,11 @@ Route::get('/dashboard', function () {
 
 Route::middleware('auth')->group(function () {
 
-    // Menampilkan daftar buku dan pencarian
-    Route::get('/buku', [BukuController::class, 'index'])
-        ->name('buku');
+    // Route Resource untuk Buku (Menggunakan BukuController)
+    Route::resource('books', BukuController::class);
 
-    // Form tambah buku
-    Route::get('/buku/create', [BukuController::class, 'create'])
-        ->name('buku.create');
-
-    // Menyimpan buku baru
-    Route::post('/buku', [BukuController::class, 'store'])
-        ->name('buku.store');
-
-    // Form edit buku
-    Route::get('/buku/{book}/edit', [BukuController::class, 'edit'])
-        ->name('buku.edit');
-
-    // Memperbarui data buku
-    Route::put('/buku/{book}', [BukuController::class, 'update'])
-        ->name('buku.update');
-
-    // Menghapus buku
-    Route::delete('/buku/{book}', [BukuController::class, 'destroy'])
-        ->name('buku.destroy');
+    // Route Resource untuk Anggota (Menggunakan MemberController)
+    Route::resource('members', MemberController::class);
 
     // Profil pengguna
     Route::get('/profile', [ProfileController::class, 'edit'])
