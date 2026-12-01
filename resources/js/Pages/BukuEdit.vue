@@ -1,136 +1,159 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { computed, ref, watch, onBeforeUnmount } from 'vue';
 
 const props = defineProps({
-    book: {
+    books: {
+        type: Array,
+        default: () => [],
+    },
+    filters: {
         type: Object,
-        required: true,
+        default: () => ({ search: '' }),
     },
 });
 
-const form = useForm({
-    kode_buku: props.book.kode_buku ?? '',
-    judul: props.book.judul ?? '',
-    pengarang: props.book.pengarang ?? '',
-    penerbit: props.book.penerbit ?? '',
-    tahun: props.book.tahun ?? '',
-    stok: props.book.stok ?? 0,
+const page = usePage();
+const search = ref(props.filters.search || '');
+
+const successMessage = computed(
+    () => page.props.flash?.success || ''
+);
+
+let searchTimer = null;
+
+watch(search, (value) => {
+    clearTimeout(searchTimer);
+
+    searchTimer = setTimeout(() => {
+        router.get('/books', {
+            search: value.trim(),
+        }, {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+        });
+    }, 300);
 });
 
-function simpanPerubahan() {
-    form.put(`/buku/${props.book.id}`);
+onBeforeUnmount(() => {
+    clearTimeout(searchTimer);
+});
+
+function hapusBuku(book) {
+    if (!window.confirm(`Yakin ingin menghapus buku "${book.judul}"?`)) {
+        return;
+    }
+
+    router.delete(`/books/${book.id}`, {
+        preserveScroll: true,
+    });
 }
 </script>
 
 <template>
-    <Head title="Edit Buku" />
+    <Head title="Data Buku" />
 
     <AuthenticatedLayout>
         <template #header>
             <h2 class="text-xl font-semibold text-gray-800">
-                Edit Buku
+                Data Buku
             </h2>
         </template>
 
         <div class="py-8">
-            <div class="mx-auto max-w-3xl sm:px-6 lg:px-8">
-                <div class="rounded-lg bg-white p-6 shadow-sm">
-                    <form @submit.prevent="simpanPerubahan" class="space-y-4">
+            <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
+                <div class="overflow-hidden rounded-lg bg-white p-6 shadow-sm">
 
-                        <div>
-                            <label class="mb-1 block font-medium">Kode Buku</label>
-                            <input
-                                v-model="form.kode_buku"
-                                type="text"
-                                class="w-full rounded-md border-gray-300"
-                                required
-                            />
-                            <p v-if="form.errors.kode_buku" class="text-sm text-red-600">
-                                {{ form.errors.kode_buku }}
-                            </p>
-                        </div>
+                    <div
+                        v-if="successMessage"
+                        class="mb-4 rounded-md bg-green-100 p-3 text-green-800"
+                    >
+                        {{ successMessage }}
+                    </div>
 
-                        <div>
-                            <label class="mb-1 block font-medium">Judul</label>
-                            <input
-                                v-model="form.judul"
-                                type="text"
-                                class="w-full rounded-md border-gray-300"
-                                required
-                            />
-                            <p v-if="form.errors.judul" class="text-sm text-red-600">
-                                {{ form.errors.judul }}
-                            </p>
-                        </div>
+                    <div class="mb-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                        <h3 class="text-lg font-bold">
+                            Data Buku Perpustakaan
+                        </h3>
 
-                        <div>
-                            <label class="mb-1 block font-medium">Pengarang</label>
-                            <input
-                                v-model="form.pengarang"
-                                type="text"
-                                class="w-full rounded-md border-gray-300"
-                                required
-                            />
-                            <p v-if="form.errors.pengarang" class="text-sm text-red-600">
-                                {{ form.errors.pengarang }}
-                            </p>
-                        </div>
+                        <Link
+                            href="/books/create"
+                            class="rounded bg-blue-600 px-4 py-2 text-center text-white hover:bg-blue-700"
+                        >
+                            + Tambah Buku
+                        </Link>
+                    </div>
 
-                        <div>
-                            <label class="mb-1 block font-medium">Penerbit</label>
-                            <input
-                                v-model="form.penerbit"
-                                type="text"
-                                class="w-full rounded-md border-gray-300"
-                            />
-                        </div>
+                    <div class="mb-5">
+                        <label for="search" class="mb-2 block font-medium text-gray-700">
+                            Cari Buku
+                        </label>
 
-                        <div>
-                            <label class="mb-1 block font-medium">Tahun</label>
-                            <input
-                                v-model="form.tahun"
-                                type="number"
-                                min="1000"
-                                max="9999"
-                                class="w-full rounded-md border-gray-300"
-                            />
-                            <p v-if="form.errors.tahun" class="text-sm text-red-600">
-                                {{ form.errors.tahun }}
-                            </p>
-                        </div>
+                        <input
+                            id="search"
+                            v-model="search"
+                            type="search"
+                            placeholder="Cari judul, pengarang, atau kode buku..."
+                            class="w-full rounded-md border-gray-300 shadow-sm sm:max-w-md"
+                        />
+                    </div>
 
-                        <div>
-                            <label class="mb-1 block font-medium">Stok</label>
-                            <input
-                                v-model.number="form.stok"
-                                type="number"
-                                min="0"
-                                class="w-full rounded-md border-gray-300"
-                                required
-                            />
-                            <p v-if="form.errors.stok" class="text-sm text-red-600">
-                                {{ form.errors.stok }}
-                            </p>
-                        </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full border-collapse border border-gray-300">
+                            <thead class="bg-gray-100">
+                                <tr>
+                                    <th class="border p-3">No.</th>
+                                    <th class="border p-3">Kode Buku</th>
+                                    <th class="border p-3">Judul</th>
+                                    <th class="border p-3">Pengarang</th>
+                                    <th class="border p-3">Penerbit</th>
+                                    <th class="border p-3">Tahun</th>
+                                    <th class="border p-3">Stok</th>
+                                    <th class="border p-3">Aksi</th>
+                                </tr>
+                            </thead>
 
-                        <div class="flex gap-3 pt-3">
-                            <button
-                                type="submit"
-                                :disabled="form.processing"
-                                class="rounded bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
-                            >
-                                {{ form.processing ? 'Menyimpan...' : 'Simpan Perubahan' }}
-                            </button>
+                            <tbody>
+                                <tr v-if="books.length === 0">
+                                    <td colspan="8" class="border p-4 text-center text-gray-500">
+                                        {{ search ? 'Buku yang dicari tidak ditemukan.' : 'Belum ada data buku.' }}
+                                    </td>
+                                </tr>
 
-                            <Link
-                                href="/buku"
-                                class="rounded bg-gray-500 px-4 py-2 text-white hover:bg-gray-600"
-                            >
-                                Batal
-                            </Link>
-                        </div>
-                    </form>
+                                <tr v-for="(book, index) in books" :key="book.id">
+                                    <td class="border p-3">{{ index + 1 }}</td>
+                                    <td class="border p-3">{{ book.kode_buku }}</td>
+                                    <td class="border p-3">{{ book.judul }}</td>
+                                    <td class="border p-3">{{ book.pengarang }}</td>
+                                    <td class="border p-3">{{ book.penerbit || '-' }}</td>
+                                    <td class="border p-3">{{ book.tahun || '-' }}</td>
+                                    <td class="border p-3">{{ book.stok }}</td>
+
+                                    <td class="border p-3">
+                                        <div class="flex flex-wrap gap-2">
+                                            <Link
+                                                :href="`/books/${book.id}/edit`"
+                                                class="rounded bg-yellow-500 px-3 py-1 text-white hover:bg-yellow-600"
+                                            >
+                                                Edit
+                                            </Link>
+
+                                            <button
+                                                type="button"
+                                                @click="hapusBuku(book)"
+                                                class="rounded bg-red-600 px-3 py-1 text-white hover:bg-red-700"
+                                            >
+                                                Hapus
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
                 </div>
             </div>
         </div>

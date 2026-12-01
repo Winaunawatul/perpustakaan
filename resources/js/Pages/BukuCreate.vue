@@ -1,6 +1,8 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
+import { ref, watch, onBeforeUnmount } from 'vue';
+import axios from 'axios';
 
 const form = useForm({
     kode_buku: '',
@@ -11,8 +13,85 @@ const form = useForm({
     stok: 0,
 });
 
+const kodeTersedia = ref(null);
+const pesanKode = ref('');
+const sedangMemeriksa = ref(false);
+
+let timer = null;
+let permintaan = null;
+
+watch(() => form.kode_buku, (value) => {
+    clearTimeout(timer);
+
+    if (permintaan) {
+        permintaan.abort();
+        permintaan = null;
+    }
+
+    kodeTersedia.value = null;
+    pesanKode.value = '';
+
+    const kode = value.trim();
+
+    if (kode === '') {
+        sedangMemeriksa.value = false;
+        return;
+    }
+
+    sedangMemeriksa.value = true;
+
+    timer = setTimeout(async () => {
+        const controller = new AbortController();
+        permintaan = controller;
+
+        try {
+            const respons = await axios.get('/books/cek-kode', {
+                params: {
+                    kode_buku: kode,
+                },
+                signal: controller.signal,
+            });
+
+            if (permintaan === controller) {
+                kodeTersedia.value = respons.data.tersedia;
+                pesanKode.value = respons.data.pesan;
+            }
+        } catch (error) {
+            if (
+                error.code !== 'ERR_CANCELED' &&
+                !axios.isCancel(error) &&
+                permintaan === controller
+            ) {
+                kodeTersedia.value = false;
+                pesanKode.value = 'Gagal memeriksa kode buku. Silakan coba lagi.';
+            }
+        } finally {
+            if (permintaan === controller) {
+                sedangMemeriksa.value = false;
+                permintaan = null;
+            }
+        }
+    }, 300);
+});
+
+onBeforeUnmount(() => {
+    clearTimeout(timer);
+
+    if (permintaan) {
+        permintaan.abort();
+    }
+});
+
 function submit() {
-    form.post(route('buku.store'));
+    if (
+        !kodeTersedia.value ||
+        sedangMemeriksa.value ||
+        form.processing
+    ) {
+        return;
+    }
+
+    form.post(route('books.store'));
 }
 </script>
 
@@ -36,13 +115,36 @@ function submit() {
                             <label class="mb-1 block font-medium">
                                 Kode Buku
                             </label>
+
                             <input
                                 v-model="form.kode_buku"
                                 type="text"
+                                maxlength="50"
                                 class="w-full rounded border-gray-300"
                                 required
                             />
-                            <p v-if="form.errors.kode_buku" class="mt-1 text-sm text-red-600">
+
+                            <p
+                                v-if="sedangMemeriksa"
+                                class="mt-1 text-sm text-gray-500"
+                            >
+                                Memeriksa kode buku...
+                            </p>
+
+                            <p
+                                v-else-if="pesanKode"
+                                class="mt-1 text-sm"
+                                :class="kodeTersedia
+                                    ? 'text-green-600'
+                                    : 'text-red-600'"
+                            >
+                                {{ pesanKode }}
+                            </p>
+
+                            <p
+                                v-if="form.errors.kode_buku"
+                                class="mt-1 text-sm text-red-600"
+                            >
                                 {{ form.errors.kode_buku }}
                             </p>
                         </div>
@@ -123,14 +225,14 @@ function submit() {
                         <div class="flex items-center gap-3">
                             <button
                                 type="submit"
-                                :disabled="form.processing"
+                                :disabled="form.processing || sedangMemeriksa || kodeTersedia !== true"
                                 class="rounded bg-blue-600 px-5 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
                             >
                                 {{ form.processing ? 'Menyimpan...' : 'Simpan' }}
                             </button>
 
                             <Link
-                                href="/buku"
+                                href="/books"
                                 class="rounded bg-gray-200 px-5 py-2 text-gray-800 hover:bg-gray-300"
                             >
                                 Kembali

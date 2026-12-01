@@ -30,8 +30,8 @@ const submit = () => {
             <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
                 <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6 text-gray-900">
                     
-                    <!-- Formulir Tambah Anggota -->
-                    <form @submit.prevent="submit" class="space-y-6 max-w-xl">
+                    <!-- Formulir Tambah Anggota dengan tambahan enctype="multipart/form-data" -->
+                    <form @submit.prevent="submit" enctype="multipart/form-data" class="space-y-6 max-w-xl">
                         
                         <!-- Input Nama -->
                         <div>

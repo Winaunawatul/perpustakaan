@@ -4,11 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Models\Book;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 class BukuController extends Controller
 {
-    // Menampilkan daftar buku dan melakukan pencarian
+    // Menampilkan daftar buku
     public function index(Request $request)
     {
         $search = $request->input('search');
@@ -17,8 +18,8 @@ class BukuController extends Controller
             ->when($search, function ($query, $search) {
                 $query->where(function ($q) use ($search) {
                     $q->where('judul', 'like', "%{$search}%")
-                      ->orWhere('pengarang', 'like', "%{$search}%")
-                      ->orWhere('kode_buku', 'like', "%{$search}%");
+                        ->orWhere('pengarang', 'like', "%{$search}%")
+                        ->orWhere('kode_buku', 'like', "%{$search}%");
                 });
             })
             ->latest()
@@ -35,13 +36,54 @@ class BukuController extends Controller
         ]);
     }
 
-    // Menampilkan formulir tambah buku
+    // AJAX pencarian buku
+    public function search(Request $request)
+    {
+        $search = $request->input('q');
+
+        $books = Book::query()
+            ->when($search, function ($query, $search) {
+                $query->where(function ($q) use ($search) {
+                    $q->where('judul', 'like', "%{$search}%")
+                        ->orWhere('pengarang', 'like', "%{$search}%")
+                        ->orWhere('kode_buku', 'like', "%{$search}%");
+                });
+            })
+            ->latest()
+            ->get();
+
+        return response()->json($books);
+    }
+
+    // AJAX pengecekan kode buku realtime
+    public function cekKode(Request $request)
+    {
+        $kodeBuku = trim($request->input('kode_buku', ''));
+
+        if ($kodeBuku === '') {
+            return response()->json([
+                'tersedia' => false,
+                'pesan' => 'Kode buku wajib diisi.',
+            ]);
+        }
+
+        $sudahAda = Book::where('kode_buku', $kodeBuku)->exists();
+
+        return response()->json([
+            'tersedia' => !$sudahAda,
+            'pesan' => $sudahAda
+                ? 'Kode buku sudah digunakan.'
+                : 'Kode buku tersedia.',
+        ]);
+    }
+
+    // Form tambah buku
     public function create()
     {
         return Inertia::render('BukuCreate');
     }
 
-    // Menyimpan buku baru
+    // Simpan buku
     public function store(Request $request)
     {
         $validated = $request->validate([
@@ -56,11 +98,11 @@ class BukuController extends Controller
         Book::create($validated);
 
         return redirect()
-            ->route('buku')
+            ->route('books.index')
             ->with('success', 'Buku berhasil ditambahkan.');
     }
 
-    // Menampilkan formulir edit buku
+    // Form edit buku
     public function edit(Book $book)
     {
         return Inertia::render('BukuEdit', [
@@ -68,11 +110,16 @@ class BukuController extends Controller
         ]);
     }
 
-    // Menyimpan perubahan buku
+    // Perbarui buku
     public function update(Request $request, Book $book)
     {
         $validated = $request->validate([
-            'kode_buku' => 'required|string|max:50|unique:books,kode_buku,' . $book->id,
+            'kode_buku' => [
+                'required',
+                'string',
+                'max:50',
+                Rule::unique('books', 'kode_buku')->ignore($book->id),
+            ],
             'judul' => 'required|string|max:255',
             'pengarang' => 'required|string|max:255',
             'penerbit' => 'nullable|string|max:255',
@@ -83,17 +130,17 @@ class BukuController extends Controller
         $book->update($validated);
 
         return redirect()
-            ->route('buku')
+            ->route('books.index')
             ->with('success', 'Buku berhasil diperbarui.');
     }
 
-    // Menghapus buku
+    // Hapus buku
     public function destroy(Book $book)
     {
         $book->delete();
 
         return redirect()
-            ->route('buku')
+            ->route('books.index')
             ->with('success', 'Buku berhasil dihapus.');
     }
 }

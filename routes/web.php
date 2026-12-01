@@ -22,12 +22,29 @@ Route::get('/dashboard', function () {
     return Inertia::render('Dashboard');
 })->middleware(['auth', 'verified'])->name('dashboard');
 
+// Route untuk pengguna yang sudah login
 Route::middleware('auth')->group(function () {
 
-    // Route Resource untuk Buku (Menggunakan BukuController)
+    // AJAX pencarian buku
+    Route::get('/books/search', [BukuController::class, 'search'])
+        ->name('books.search');
+        
+    // AJAX pengecekan kode buku realtime
+Route::get('/books/cek-kode', [BukuController::class, 'cekKode'])
+    ->name('books.cek-kode');
+
+    // AJAX pencarian anggota
+    Route::get('/members/search', [MemberController::class, 'search'])
+        ->name('members.search');
+
+    // AJAX pengecekan NIS/NIM
+    Route::get('/members/cek-nis', [MemberController::class, 'cekNis'])
+        ->name('members.cek-nis');
+
+    // Route Resource Buku
     Route::resource('books', BukuController::class);
 
-    // Route Resource untuk Anggota (Menggunakan MemberController)
+    // Route Resource Anggota
     Route::resource('members', MemberController::class);
 
     // Profil pengguna

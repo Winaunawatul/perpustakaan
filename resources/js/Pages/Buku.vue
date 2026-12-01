@@ -2,6 +2,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed, ref, watch, onBeforeUnmount } from 'vue';
+import axios from 'axios';
 
 const props = defineProps({
     books: {
@@ -15,35 +16,90 @@ const props = defineProps({
 });
 
 const page = usePage();
+
 const search = ref(props.filters.search || '');
+const hasilCari = ref(null);
+const sedangMencari = ref(false);
+const pesanError = ref('');
 
 const successMessage = computed(
     () => page.props.flash?.success || ''
 );
 
-let searchTimer = null;
+const daftarBuku = computed(
+    () => hasilCari.value ?? props.books
+);
 
-watch(search, (value) => {
-    if (searchTimer) {
-        clearTimeout(searchTimer);
+let timer = null;
+let permintaan = null;
+
+async function ambilHasil() {
+    if (permintaan) {
+        permintaan.abort();
     }
 
-    searchTimer = setTimeout(() => {
-        router.get(
-            '/buku',
-            { search: value.trim() },
-            {
-                preserveState: true,
-                preserveScroll: true,
-                replace: true,
-            }
-        );
-    }, 300);
+    const controller = new AbortController();
+    permintaan = controller;
+
+    sedangMencari.value = true;
+    pesanError.value = '';
+
+    try {
+        const respons = await axios.get('/books/search', {
+            params: {
+                q: search.value.trim(),
+            },
+            signal: controller.signal,
+        });
+
+        if (permintaan === controller) {
+            hasilCari.value = respons.data;
+        }
+    } catch (error) {
+        if (
+            error.code === 'ERR_CANCELED' ||
+            axios.isCancel(error)
+        ) {
+            return;
+        }
+
+        if (permintaan === controller) {
+            pesanError.value =
+                'Pencarian gagal. Silakan coba kembali.';
+        }
+    } finally {
+        if (permintaan === controller) {
+            sedangMencari.value = false;
+            permintaan = null;
+        }
+    }
+}
+
+watch(search, (value) => {
+    clearTimeout(timer);
+
+    if (permintaan) {
+        permintaan.abort();
+        permintaan = null;
+    }
+
+    if (value.trim() === '') {
+        hasilCari.value = null;
+        sedangMencari.value = false;
+        pesanError.value = '';
+        return;
+    }
+
+    timer = setTimeout(() => {
+        ambilHasil();
+    }, 800);
 });
 
 onBeforeUnmount(() => {
-    if (searchTimer) {
-        clearTimeout(searchTimer);
+    clearTimeout(timer);
+
+    if (permintaan) {
+        permintaan.abort();
     }
 });
 
@@ -54,8 +110,13 @@ function hapusBuku(book) {
 
     if (!yakin) return;
 
-    router.delete(`/buku/${book.id}`, {
+    router.delete(`/books/${book.id}`, {
         preserveScroll: true,
+        onSuccess: () => {
+            if (search.value.trim() !== '') {
+                ambilHasil();
+            }
+        },
     });
 }
 </script>
@@ -65,58 +126,59 @@ function hapusBuku(book) {
 
     <AuthenticatedLayout>
         <template #header>
-            <h2 class="text-xl font-semibold text-gray-800">
+            <h2 class="text-xl font-semibold leading-tight text-gray-800">
                 Data Buku
             </h2>
         </template>
 
-        <div class="py-8">
+        <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
-                <div class="overflow-hidden rounded-lg bg-white p-6 shadow-sm">
+                <div class="overflow-hidden bg-white p-6 shadow-sm sm:rounded-lg">
 
                     <div
                         v-if="successMessage"
-                        class="mb-4 rounded-md bg-green-100 p-3 text-green-800"
-                        role="status"
+                        class="mb-4 rounded bg-green-100 p-3 text-green-700"
                     >
                         {{ successMessage }}
                     </div>
 
-                    <div class="mb-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                        <h3 class="text-lg font-bold">
-                            Data Buku Perpustakaan
-                        </h3>
+                    <div class="mb-6 flex flex-col justify-between gap-4 sm:flex-row">
+                        <div class="w-full sm:max-w-md">
+                            <input
+                                v-model="search"
+                                type="text"
+                                placeholder="Cari judul atau pengarang buku..."
+                                class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                            />
+
+                            <p
+                                v-if="sedangMencari"
+                                class="mt-2 text-sm text-gray-500"
+                            >
+                                Mencari buku...
+                            </p>
+
+                            <p
+                                v-if="pesanError"
+                                class="mt-2 text-sm text-red-600"
+                            >
+                                {{ pesanError }}
+                            </p>
+                        </div>
 
                         <Link
-                            href="/buku/create"
+                            href="/books/create"
                             class="rounded bg-blue-600 px-4 py-2 text-center text-white hover:bg-blue-700"
                         >
                             + Tambah Buku
                         </Link>
                     </div>
 
-                    <div class="mb-5">
-                        <label
-                            for="search"
-                            class="mb-2 block font-medium text-gray-700"
-                        >
-                            Cari Buku
-                        </label>
-
-                        <input
-                            id="search"
-                            v-model="search"
-                            type="search"
-                            placeholder="Cari judul, pengarang, atau kode buku..."
-                            class="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:max-w-md"
-                        />
-                    </div>
-
                     <div class="overflow-x-auto">
                         <table class="w-full border-collapse border border-gray-300">
                             <thead class="bg-gray-100">
                                 <tr>
-                                    <th class="border p-3">No.</th>
+                                    <th class="border p-3">No</th>
                                     <th class="border p-3">Kode Buku</th>
                                     <th class="border p-3">Judul</th>
                                     <th class="border p-3">Pengarang</th>
@@ -128,35 +190,43 @@ function hapusBuku(book) {
                             </thead>
 
                             <tbody>
-                                <tr v-if="books.length === 0">
-                                    <td
-                                        colspan="8"
-                                        class="border p-4 text-center text-gray-500"
-                                    >
-                                        {{
-                                            search
-                                                ? 'Buku yang dicari tidak ditemukan.'
-                                                : 'Belum ada data buku.'
-                                        }}
-                                    </td>
-                                </tr>
-
                                 <tr
-                                    v-for="(book, index) in books"
+                                    v-for="(book, index) in daftarBuku"
                                     :key="book.id"
+                                    class="text-center hover:bg-gray-50"
                                 >
-                                    <td class="border p-3">{{ index + 1 }}</td>
-                                    <td class="border p-3">{{ book.kode_buku }}</td>
-                                    <td class="border p-3">{{ book.judul }}</td>
-                                    <td class="border p-3">{{ book.pengarang }}</td>
-                                    <td class="border p-3">{{ book.penerbit || '-' }}</td>
-                                    <td class="border p-3">{{ book.tahun || '-' }}</td>
-                                    <td class="border p-3">{{ book.stok }}</td>
+                                    <td class="border p-3">
+                                        {{ index + 1 }}
+                                    </td>
 
                                     <td class="border p-3">
-                                        <div class="flex flex-wrap gap-2">
+                                        {{ book.kode_buku }}
+                                    </td>
+
+                                    <td class="border p-3">
+                                        {{ book.judul }}
+                                    </td>
+
+                                    <td class="border p-3">
+                                        {{ book.pengarang }}
+                                    </td>
+
+                                    <td class="border p-3">
+                                        {{ book.penerbit || '-' }}
+                                    </td>
+
+                                    <td class="border p-3">
+                                        {{ book.tahun }}
+                                    </td>
+
+                                    <td class="border p-3">
+                                        {{ book.stok }}
+                                    </td>
+
+                                    <td class="border p-3">
+                                        <div class="flex justify-center gap-2">
                                             <Link
-                                                :href="`/buku/${book.id}/edit`"
+                                                :href="`/books/${book.id}/edit`"
                                                 class="rounded bg-yellow-500 px-3 py-1 text-white hover:bg-yellow-600"
                                             >
                                                 Edit
@@ -170,6 +240,17 @@ function hapusBuku(book) {
                                                 Hapus
                                             </button>
                                         </div>
+                                    </td>
+                                </tr>
+
+                                <tr
+                                    v-if="!sedangMencari && daftarBuku.length === 0"
+                                >
+                                    <td
+                                        colspan="8"
+                                        class="border p-5 text-center text-gray-500"
+                                    >
+                                        Data buku tidak ditemukan.
                                     </td>
                                 </tr>
                             </tbody>
