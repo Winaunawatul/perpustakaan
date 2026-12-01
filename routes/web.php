@@ -3,6 +3,7 @@
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\BukuController;
 use App\Http\Controllers\MemberController;
+use App\Http\Controllers\LoanController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -28,10 +29,10 @@ Route::middleware('auth')->group(function () {
     // AJAX pencarian buku
     Route::get('/books/search', [BukuController::class, 'search'])
         ->name('books.search');
-        
+
     // AJAX pengecekan kode buku realtime
-Route::get('/books/cek-kode', [BukuController::class, 'cekKode'])
-    ->name('books.cek-kode');
+    Route::get('/books/cek-kode', [BukuController::class, 'cekKode'])
+        ->name('books.cek-kode');
 
     // AJAX pencarian anggota
     Route::get('/members/search', [MemberController::class, 'search'])
@@ -46,6 +47,10 @@ Route::get('/books/cek-kode', [BukuController::class, 'cekKode'])
 
     // Route Resource Anggota
     Route::resource('members', MemberController::class);
+
+    // Route Resource Peminjaman
+    Route::resource('loans', LoanController::class)
+        ->only(['index', 'create', 'store']);
 
     // Profil pengguna
     Route::get('/profile', [ProfileController::class, 'edit'])
