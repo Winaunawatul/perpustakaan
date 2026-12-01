@@ -4,6 +4,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\BukuController;
 use App\Http\Controllers\MemberController;
 use App\Http\Controllers\LoanController;
+use App\Http\Controllers\DashboardController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -19,9 +20,9 @@ Route::get('/', function () {
 });
 
 // Dashboard
-Route::get('/dashboard', function () {
-    return Inertia::render('Dashboard');
-})->middleware(['auth', 'verified'])->name('dashboard');
+Route::get('/dashboard', [DashboardController::class, 'index'])
+    ->middleware(['auth', 'verified'])
+    ->name('dashboard');
 
 // Route untuk pengguna yang sudah login
 Route::middleware('auth')->group(function () {
@@ -51,6 +52,10 @@ Route::middleware('auth')->group(function () {
     // Route Resource Peminjaman
     Route::resource('loans', LoanController::class)
         ->only(['index', 'create', 'store']);
+
+    // Route Pengembalian Buku
+    Route::patch('loans/{loan}/kembalikan', [LoanController::class, 'kembalikan'])
+        ->name('loans.kembalikan');
 
     // Profil pengguna
     Route::get('/profile', [ProfileController::class, 'edit'])

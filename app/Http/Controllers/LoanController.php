@@ -80,4 +80,39 @@ class LoanController extends Controller
         return redirect()->route('loans.index')
             ->with('success', 'Peminjaman berhasil disimpan.');
     }
+
+    public function kembalikan(Loan $loan)
+    {
+        // Tolak jika buku sudah dikembalikan
+        if ($loan->status === 'dikembalikan') {
+            return back()->withErrors([
+                'loan' => 'Buku ini sudah dikembalikan sebelumnya.',
+            ]);
+        }
+
+        // Hitung keterlambatan dan denda sebelum data diubah
+        $hariTerlambat = $loan->hari_terlambat;
+        $denda = $loan->perkiraan_denda;
+
+        // Update peminjaman dan tambah stok buku
+        DB::transaction(function () use ($loan, $denda) {
+            $loan->update([
+                'status' => 'dikembalikan',
+                'tanggal_kembali' => today()->toDateString(),
+                'denda' => $denda,
+            ]);
+
+            $loan->book->increment('stok');
+        });
+
+        // Buat pesan sukses
+        $pesan = 'Buku berhasil dikembalikan. Stok buku bertambah 1.';
+
+        if ($denda > 0) {
+            $pesan .= ' Terlambat '.$hariTerlambat.' Hari, denda Rp'
+                .number_format($denda, 0, ',', '.').'.';
+        }
+
+        return back()->with('success', $pesan);
+    }
 }
